@@ -1,0 +1,53 @@
+name: Monte Brugiana editor checks
+
+on:
+  push:
+    branches:
+      - fix/editor-published-photo-archive-20261209
+  pull_request:
+    paths:
+      - editor.js
+      - editor.html
+      - editor.css
+      - server.js
+      - tests/editor-*.cjs
+      - .github/workflows/editor-browser.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editor-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  editor:
+    if: github.event_name == 'push' || github.head_ref == 'fix/editor-published-photo-archive-20261209'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript and archive regression tests
+        run: |
+          node --check editor.js
+          node --check server.js
+          node --test tests/editor-archive.test.cjs
+      - name: Install isolated browser test runtime
+        run: npm install --prefix .test-runtime --ignore-scripts --no-audit --no-fund --save-exact playwright@1.62.1
+      - name: Install Chromium on the runner
+        run: npx --prefix .test-runtime playwright install --with-deps chromium
+      - name: Exercise the editor in Chromium
+        run: node tests/editor-browser.test.cjs
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monte-brugiana-editor-evidence
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
